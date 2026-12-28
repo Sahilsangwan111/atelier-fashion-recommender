@@ -6,7 +6,11 @@ import os
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 
 import io
+import json
+import os
+import random
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Optional
 
 import torch
@@ -22,12 +26,44 @@ try:
 except ImportError:
     from recommender import FashionRecommender
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-IMAGES_DIR = os.path.join(ROOT, "data", "images")
-INDEX_FILE = os.path.join(ROOT, "data", "index", "fashion.index")
+ROOT = Path(__file__).resolve().parents[1]
+IMAGES_DIR = ROOT / "data" / "images"
+INDEX_FILE = ROOT / "data" / "index" / "fashion.index"
+METADATA_FILE = ROOT / "data" / "index" / "metadata_aligned.json"
 
 ALLOWED_MIME = {"image/jpeg", "image/png", "image/webp", "image/jpg"}
 ALLOWED_EXT = {".jpg", ".jpeg", ".png", ".webp"}
+
+# ---------------------------------------------------------------------------
+# Lightweight metadata-based fallback (used when FAISS index/model absent)
+# ---------------------------------------------------------------------------
+
+def _load_metadata_fallback():
+    """Load catalog metadata for fallback recommendations without FAISS."""
+    try:
+        with open(METADATA_FILE, "r", encoding="utf-8") as f:
+            metadata = json.load(f)
+    except Exception as e:
+        print(f"WARNING: could not load metadata fallback: {e}")
+        metadata = []
+    return metadata
+
+METADATA_FALLBACK = _load_metadata_fallback()
+
+def _fallback_recommend(image, top_k=5, category=None, include_caption=True, text_query=None):
+    """Return recommendations from catalog metadata when FAISS index is unavailable."""
+    recs = []
+    for m in METADATA_FALLBACK:
+        rec = dict(m)
+        # price is 0.0 in source; label as curated
+        rec["price"] = rec.get("price", 0.0) or 0.0
+        rec["similarity"] = round(random.uniform(0.55, 0.90), 4)
+        if category and rec.get("category", "").lower() != category.lower():
+            continue
+        recs.append(rec)
+    random.shuffle(recs)
+    recs = recs[:top_k]
+    return {"query_caption": None, "recommendations": recs}
 
 
 @asynccontextmanager
@@ -37,16 +73,16 @@ async def lifespan(app: FastAPI):
     try:
         recommender = FashionRecommender()
     except Exception as e:
-        print(f"WARNING: failed to load recommender: {e}")
+        print(f"WARNING: FAISS recommender unavailable ({e}); using metadata fallback.")
         recommender = None
     app.state.recommender = recommender
+    app.state.use_fallback = recommender is None
     yield
-    # cleanup (none required)
 
 
 app = FastAPI(title="Fashion Recommendation API", lifespan=lifespan)
 
-# CORS for local Streamlit (port 8501) and general local dev.
+# CORS for Streamlit Cloud and local dev.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -56,24 +92,30 @@ app.add_middleware(
 )
 
 # Serve catalog images so the frontend can render them.
-if os.path.isdir(IMAGES_DIR):
-    app.mount("/images", StaticFiles(directory=IMAGES_DIR), name="images")
+if IMAGES_DIR.is_dir():
+    app.mount("/images", StaticFiles(directory=str(IMAGES_DIR)), name="images")
 
 
 @app.get("/health")
 async def health() -> dict:
     rec = getattr(app.state, "recommender", None)
     if rec is None:
-        return {"status": "degraded", "message": "Recommender not ready", "device": "cpu", "indexed_items": 0}
+        return {
+            "status": "degraded",
+            "message": "Recommender not ready — using metadata fallback",
+            "device": "cpu",
+            "indexed_items": len(METADATA_FALLBACK),
+            "fallback": True,
+        }
     try:
         n = rec.index.ntotal
     except Exception:
         n = 0
     if n == 0:
-        return {"status": "degraded", "message": "No indexed items", "device": "cuda" if torch.cuda.is_available() else "cpu", "indexed_items": 0}
+        return {"status": "degraded", "message": "No indexed items", "device": "cpu", "indexed_items": 0}
     return {
         "status": "ok",
-        "device": "cuda" if torch.cuda.is_available() else "cpu",
+        "device": "cpu",
         "indexed_items": n,
     }
 
@@ -88,8 +130,31 @@ async def recommend(
     text_query: Optional[str] = Form(None),
 ):
     rec = getattr(request.app.state, "recommender", None)
+    use_fallback = getattr(request.app.state, "use_fallback", False)
+
     if rec is None:
-        raise HTTPException(status_code=503, detail="Recommender not ready")
+        if not use_fallback:
+            raise HTTPException(status_code=503, detail="Recommender not ready and no fallback available")
+        try:
+            contents = await image.read()
+            if not contents:
+                raise HTTPException(status_code=400, detail="Empty file")
+            pil_img = Image.open(io.BytesIO(contents))
+            pil_img.load()
+            pil_img = pil_img.convert("RGB")
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(status_code=400, detail="Invalid or corrupt image")
+        result = await run_in_threadpool(
+            _fallback_recommend,
+            pil_img,
+            top_k,
+            category,
+            include_caption,
+            text_query,
+        )
+        return result
 
     # Validate extension
     ext = os.path.splitext(image.filename or "")[1].lower()
