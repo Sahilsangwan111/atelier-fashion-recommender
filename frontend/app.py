@@ -10,11 +10,11 @@ import streamlit as st
 import streamlit.components.v1 as components
 from PIL import Image
 
-DEFAULT_BACKEND = (
-    st.secrets.get("BACKEND_URL", None)
-    if hasattr(st, "secrets") and st.secrets.get("BACKEND_URL", None)
-    else os.environ.get("BACKEND_URL", "http://localhost:8000")
-)
+try:
+    _secrets_backend = st.secrets.get("BACKEND_URL", None) if hasattr(st, "secrets") else None
+except Exception:
+    _secrets_backend = None
+DEFAULT_BACKEND = _secrets_backend or os.environ.get("BACKEND_URL", "http://localhost:8000")
 
 st.set_page_config(
     page_title="Dark Luxury Atelier",
