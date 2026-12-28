@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Data / catalog assets
+data/images/
+*.index
+*.pt
+*.pth
+*.safetensors
+*.bin
+
+# Task-observer local data
+skill-observations/
+
+# Streamlit
+.streamlit/secrets.toml
+
+# Misc
+*.log
+raw_fashion/
