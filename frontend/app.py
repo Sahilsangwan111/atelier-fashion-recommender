@@ -226,6 +226,67 @@ footer,
     border-top: 1px solid var(--border-subtle);
     margin-top: 3rem;
 }
+
+/* Mobile responsiveness — max-width 768px */
+@media (max-width: 768px) {
+    /* Prevent horizontal scroll */
+    html, body, .stApp {
+        overflow-x: hidden !important;
+        max-width: 100% !important;
+    }
+    /* Navbar: stack on mobile, tighter padding */
+    .atelier-navbar {
+        padding: 0.9rem 1rem !important;
+        margin: -0.75rem -0.75rem 1.5rem -0.75rem !important;
+        flex-direction: column !important;
+        gap: 0.75rem !important;
+        align-items: stretch !important;
+    }
+    .nav-links {
+        gap: 0.7rem !important;
+        font-size: 0.7rem !important;
+        flex-wrap: wrap !important;
+        justify-content: center !important;
+    }
+    .nav-right {
+        gap: 0.6rem !important;
+        font-size: 0.75rem !important;
+        justify-content: center !important;
+        width: 100% !important;
+    }
+    .brand-logo {
+        font-size: 1.1rem !important;
+        text-align: center !important;
+        width: 100% !important;
+    }
+    /* Cards & panels */
+    .dark-card, .fitting-room-panel, .fitting-room-frame {
+        padding: 1rem !important;
+        border-radius: 12px !important;
+    }
+    .fitting-room-frame {
+        min-height: 280px !important;
+    }
+    /* Upload zone */
+    .upload-dropzone {
+        padding: 0.75rem !important;
+    }
+    /* Buttons full width on mobile */
+    .stButton > button {
+        width: 100% !important;
+        padding: 0.7rem 1rem !important;
+    }
+    /* Typography scales down */
+    .stApp p, .stApp span, .stApp div, .stApp label,
+    .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp h5, .stApp h6 {
+        font-size: 0.9rem !important;
+    }
+    /* Sidebar inputs full width */
+    [data-testid="stSidebar"] .stTextInput > div > div > input,
+    [data-testid="stSidebar"] .stSelectbox > div > div {
+        width: 100% !important;
+    }
+}
 </style>
 """
 
@@ -695,6 +756,36 @@ with col_right:
     }
     @media(max-width: 900px) {
         .grid-container { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 768px) {
+        .grid-container {
+            grid-template-columns: 1fr !important;
+            gap: 0.85rem !important;
+        }
+        .grid-wrap {
+            padding: 10px 6px 18px 6px !important;
+        }
+        .prod-card {
+            padding: 0.85rem !important;
+            border-radius: 12px !important;
+        }
+        .card-img-wrap {
+            max-height: 140px !important;
+        }
+        .card-img {
+            max-height: 140px !important;
+        }
+        /* Quick Shop drawer full width on mobile */
+        #quick-shop-panel {
+            max-width: 100% !important;
+            width: 100% !important;
+            right: 0 !important;
+            border-left: none !important;
+            border-right: 1px solid #26262C !important;
+        }
+        #quick-shop-drawer.open #quick-shop-panel {
+            transform: translateX(0) !important;
+        }
     }
 
     /* Quick Shop Drawer */
